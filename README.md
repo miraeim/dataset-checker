@@ -1,5 +1,5 @@
 # Dataset Checker
-
+[![CI](https://github.com/miraeim/dataset-checker/actions/workflows/ci.yml/badge.svg)](https://github.com/miraeim/dataset-checker/actions/workflows/ci.yml)
 A small web service and REST API for checking local planning authority
 conservation-area CSV files against the Planning Data specification before
 publishing.
