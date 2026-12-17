@@ -1,0 +1,95 @@
+{% extends "layout.njk" %}
+
+{% block content %}
+  <a href="/" class="govuk-back-link">Upload another file</a>
+
+  {% if notFound %}
+    <h1 class="govuk-heading-l">Check not found</h1>
+    <p class="govuk-body">We could not find a check with that reference.</p>
+  {% else %}
+    <h1 class="govuk-heading-l">Dataset check results</h1>
+    <p class="govuk-body">
+      <strong>File:</strong> {{ check.filename }}<br>
+      <strong>Check ID:</strong> <code>{{ check.id }}</code>
+    </p>
+
+    {% if check.status == "pending" %}
+      <div class="govuk-inset-text">
+        <strong class="govuk-tag govuk-tag--yellow">Pending</strong>
+        <p class="govuk-body govuk-!-margin-top-2">
+          Your file is being checked in the background. <a href="/checks/{{ check.id }}/results" class="govuk-link">Refresh this page</a> to see results.
+        </p>
+      </div>
+    {% else %}
+      <p class="govuk-body">
+        <strong>Status:</strong>
+        {% if check.status == "failed" or errors.length > 0 %}
+          <strong class="govuk-tag govuk-tag--red">Issues found</strong>
+        {% else %}
+          <strong class="govuk-tag govuk-tag--green">Passed</strong>
+        {% endif %}
+      </p>
+
+      {% if errors.length > 0 %}
+        <div class="govuk-error-summary" data-module="govuk-error-summary">
+          <div role="alert">
+            <h2 class="govuk-error-summary__title">
+              {{ errors.length }} error{% if errors.length != 1 %}s{% endif %} must be fixed before publishing
+            </h2>
+            <div class="govuk-error-summary__body">
+              <ul class="govuk-list govuk-error-summary__list">
+                {% for err in errors %}
+                  <li><a href="#issues-table">Row {{ err.row }} ({{ err.field }}): {{ err.message }}</a></li>
+                {% endfor %}
+              </ul>
+            </div>
+          </div>
+        </div>
+      {% endif %}
+
+      {% if check.summary %}
+        <table class="govuk-table">
+          <caption class="govuk-table__caption govuk-table__caption--m">Summary</caption>
+          <tbody class="govuk-table__body">
+            <tr class="govuk-table__row"><th scope="row" class="govuk-table__header">Total data rows</th><td class="govuk-table__cell">{{ check.summary.totalRows }}</td></tr>
+            <tr class="govuk-table__row"><th scope="row" class="govuk-table__header">Valid rows</th><td class="govuk-table__cell">{{ check.summary.validRows }}</td></tr>
+            <tr class="govuk-table__row"><th scope="row" class="govuk-table__header">Errors</th><td class="govuk-table__cell">{{ check.summary.errorCount }}</td></tr>
+            <tr class="govuk-table__row"><th scope="row" class="govuk-table__header">Warnings</th><td class="govuk-table__cell">{{ check.summary.warningCount }}</td></tr>
+          </tbody>
+        </table>
+      {% endif %}
+
+      {% if check.issues.length > 0 %}
+        <table class="govuk-table" id="issues-table">
+          <caption class="govuk-table__caption govuk-table__caption--m">Issues ({{ check.issues.length }})</caption>
+          <thead class="govuk-table__head">
+            <tr class="govuk-table__row">
+              <th scope="col" class="govuk-table__header">Row</th>
+              <th scope="col" class="govuk-table__header">Field</th>
+              <th scope="col" class="govuk-table__header">Severity</th>
+              <th scope="col" class="govuk-table__header">Type</th>
+              <th scope="col" class="govuk-table__header">Message</th>
+            </tr>
+          </thead>
+          <tbody class="govuk-table__body">
+            {% for issue in check.issues %}
+              <tr class="govuk-table__row">
+                <td class="govuk-table__cell">{{ issue.row }}</td>
+                <td class="govuk-table__cell"><code>{{ issue.field }}</code></td>
+                <td class="govuk-table__cell">
+                  {% if issue.severity == "error" %}
+                    <strong class="govuk-tag govuk-tag--red">Error</strong>
+                  {% else %}
+                    <strong class="govuk-tag govuk-tag--yellow">Warning</strong>
+                  {% endif %}
+                </td>
+                <td class="govuk-table__cell">{{ issue.type }}</td>
+                <td class="govuk-table__cell">{{ issue.message }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+{% endblock %}

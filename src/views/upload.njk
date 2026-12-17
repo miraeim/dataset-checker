@@ -1,0 +1,43 @@
+{% extends "layout.njk" %}
+
+{% block content %}
+  {% if errorMessage %}
+    <div class="govuk-error-summary" data-module="govuk-error-summary">
+      <div role="alert">
+        <h2 class="govuk-error-summary__title">There is a problem</h2>
+        <div class="govuk-error-summary__body">
+          <ul class="govuk-list govuk-error-summary__list">
+            <li><a href="#file">{{ errorMessage }}</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-l">Upload conservation area CSV</h1>
+      <p class="govuk-body">
+        Check a conservation area dataset against the Planning Data specification before publishing.
+      </p>
+
+      <form action="/upload" method="post" enctype="multipart/form-data" novalidate>
+        <div class="govuk-form-group {% if errorMessage %}govuk-form-group--error{% endif %}">
+          <label class="govuk-label govuk-label--m" for="file">
+            Upload a CSV file
+          </label>
+          {% if errorMessage %}
+            <p id="file-error" class="govuk-error-message">
+              <span class="govuk-visually-hidden">Error:</span> {{ errorMessage }}
+            </p>
+          {% endif %}
+          <input class="govuk-file-upload" id="file" name="file" type="file" accept=".csv,text/csv">
+        </div>
+
+        <button type="submit" class="govuk-button" data-module="govuk-button">
+          Check dataset
+        </button>
+      </form>
+    </div>
+  </div>
+{% endblock %}
