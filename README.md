@@ -1,65 +1,129 @@
-## Dataset Checker
+# Dataset Checker
 
-A small web service and REST API for checking local planning authority conservation-area CSV files against the Planning Data specification before publishing.
+A small web service and REST API for checking local planning authority
+conservation-area CSV files against the Planning Data specification before
+publishing.
 
-### Running Locally
+## Running locally
 
+Prerequisites: Node.js 22+
 
-**Prerequisites**
+Start the service:
 
-• Node.js 22+
+    npm install
+    npm start
 
-__Start the service__
+The service runs at http://localhost:3000
 
-npm install
-npm start
+- Web interface (GOV.UK Frontend): http://localhost:3000/
+- JSON API: `POST /checks` and `GET /checks/{id}`
 
-The service runs at http://localhost:3000:
-• Web interface (GOV.UK Frontend): http://localhost:3000/
-• JSON API: POST /checks and GET /checks/{id}
+Run the tests and type check:
 
-### Run tests and type-checking
+    npm test
+    npm run typecheck
 
-npm test
-npm run typecheck
+There is no Dockerfile. It was optional, and I chose to spend the time on
+validation and tests.
 
-__Quick API Example (curl)__
+### Quick API example
 
 Upload a CSV file for asynchronous validation:
 
-`curl -i -X POST http://localhost:3000/checks \
-  -F "file=@sample-data/conservation-area-sample.csv"`
+    curl -i -X POST http://localhost:3000/checks -F "file=@sample-data/conservation-area-sample.csv"
 
-This returns 202 Accepted with a check id immediately. Fetch the status and report:
+This returns `202 Accepted` with a check id immediately. Fetch the status and report:
 
-`curl -s http://localhost:3000/checks/<CHECK_ID>`
+    curl -s http://localhost:3000/checks/<CHECK_ID>
 
+## Project structure
 
-### Key Design Decisions & Trade-offs
+- `src/domain/`: CSV parsing, specification rules and geometry checks. No HTTP or storage.
+- `src/queue/`: the background worker that runs checks after the upload returns.
+- `src/store/`: the `ChecksStore` interface and its in-memory implementation.
+- `src/routes/`: the JSON API and the GOV.UK Frontend pages. No business rules.
+- `test/`: unit tests for the validator and integration tests for the API.
+- `sample-data/`: the sample CSV from the brief.
 
-• Separate validation logic (src/domain/): Kept CSV parsing, specification rules, and WKT geometry checks as plain TypeScript functions separate from Express routes and storage. This makes the rules easy to read and fast to unit test without running an HTTP server.
-• Background processing (src/queue/checkWorker.ts): POST /checks creates a pending check record and schedules validation using setImmediate, returning 202 Accepted immediately so file validation does not block the HTTP request.
-• Interface-based storage (src/store/checksStore.ts): Used a ChecksStore interface backed by an in-memory Map (standard Repository pattern) so a database implementation like SQLite or PostgreSQL can be swapped in later without changing routes or validation rules.
-• Lightweight WKT geometry check (src/domain/geometry.ts): Built a focused parser for WKT POLYGON and MULTIPOLYGON strings that checks ring closure, minimum vertex counts (at least 4 points per closed ring), and England's approximate bounding box (lon -6.5 to 2.0, lat 49.8 to 55.9), avoiding native GIS dependencies.
-• Shared backend for API and GOV.UK Frontend (src/routes/): Both the JSON endpoints and the Nunjucks / GOV.UK Frontend pages use the same store and background worker.
+## Key design decisions and trade-offs
 
-### Assumptions
+- **Separate validation logic (`src/domain/`).** CSV parsing, specification
+  rules and WKT geometry checks are plain TypeScript functions, separate from
+  Express and storage. The rules are easy to read and can be unit tested without
+  an HTTP server.
+- **Background processing (`src/queue/checkWorker.ts`).** `POST /checks` creates
+  a `pending` record and schedules validation with `setImmediate`, returning
+  `202` straight away. Trade-off: `setImmediate` only defers the work. It still
+  runs on the main thread, so a very large file would block other requests.
+  `worker_threads` or a real queue would fix that.
+- **Interface-based storage (`src/store/checksStore.ts`).** A `ChecksStore`
+  interface backed by an in-memory `Map`, so SQLite or PostgreSQL can be swapped
+  in later without changing routes or validation.
+- **Lightweight WKT geometry check (`src/domain/geometry.ts`).** A small
+  hand-written parser for `POLYGON` and `MULTIPOLYGON` that checks ring closure,
+  at least 4 points per ring, and England's approximate bounding box
+  (longitude -6.5 to 2.0, latitude 49.8 to 55.9). It does not check
+  self-intersection, ring orientation or holes. In production I would use a
+  proper geometry library.
+- **Shared backend (`src/routes/`).** The JSON endpoints and the Nunjucks /
+  GOV.UK Frontend pages use the same store and worker.
+- **No build step.** `npm start` runs the TypeScript directly with `tsx`, which
+  keeps setup simple. A production image would compile first.
 
-• CSV row numbering: Row numbers in issue reports are 1-indexed to match actual CSV line numbers (Row 1 is the header row; Row 2 is the first data row).
-• Duplicate references: The first occurrence of a reference is treated as valid, and any subsequent duplicate rows in the same file are flagged as errors.
-• Date comparisons: end-date equal to start-date is valid ("must not be before start-date").
-• Unknown columns: Extra columns not listed in the specification (such as `ward` in the sample CSV) are reported as warning issues on Row 1 and do not fail the upload.
-• Summary fields: Defined the check summary as totalRows, validRows, errorCount, and warningCount.
+## Assumptions
 
-### Testing Approach
+- **Row numbers** are spreadsheet-style: row 1 is the header and row 2 is the
+  first data row. Blank lines in the file are skipped.
+- **Missing required column:** the whole file fails, with one issue per missing
+  column and no row-level checks.
+- **Unknown columns** (such as `ward` in the sample) are reported as one warning
+  per column on row 1, and do not fail the file.
+- **Duplicate references:** the first occurrence is valid and later ones are errors.
+  An empty reference is reported as missing, not as a duplicate.
+- **Dates** must match `YYYY-MM-DD` and be real calendar dates (so `2001-02-30`
+  is rejected). An end-date equal to the start-date is valid.
+- **Organisation** must match `local-authority:` followed by letters, numbers,
+  hyphens or underscores. The exact code format is my assumption.
+- **Excel files:** a leading byte order mark (added by Excel's "CSV UTF-8") is
+  handled when parsing.
+- **Summary fields** are `totalRows`, `validRows`, `errorCount` and `warningCount`.
 
-• Unit tests (test/validator.test.ts): Tested the validation engine directly against sample-data/conservation-area-sample.csv and edge cases (missing required columns, duplicate references, invalid calendar dates like 2001-02-30, date order, invalid URLs, malformed organisation prefixes, degenerate polygons, and out-of-bounds coordinates).
-• Integration tests (test/api.test.ts): Used Supertest to verify that POST /checks returns 202 with pending status immediately, transitions to complete after the background worker runs, and returns the expected summary and issues via GET /checks/:id.
-• What was not tested: Browser end-to-end tests (such as Playwright) and visual regression tests-did not get that far, relying instead on route/unit tests and manual verification of the GOV.UK Frontend pages.
+## Testing approach
 
-### What I Would Add Before Production
+- **Unit tests (`test/validator.test.ts`)** run the validator against the sample
+  CSV and edge cases:  missing required columns, duplicate references, invalid dates such
+  as 2001-02-30, date order, invalid URLs, malformed organisation, degenerate
+  polygons, out-of-bounds coordinates, byte order mark.
+- **Integration tests (`test/api.test.ts`)** use Supertest to check that
+  `POST /checks` returns `202` with a `pending` status, that the check becomes
+  `complete` after the worker runs, and that `GET /checks/:id` returns the
+  summary and issues.
+- **Not tested:** browser end-to-end tests, visual checks and automated
+  accessibility checks. The GOV.UK pages were checked manually.
 
-1. Persistent database & real queue: Replace the in-memory Map and setImmediate worker with a persistent database (such as PostgreSQL or SQLite) and a dedicated background queue (such as AWS SQS or BullMQ) so check results survive server restarts and scale cleanly.
-2. File size limits & streaming: Add upload size limits and stream large CSV files rather than holding the entire file in memory (multer.memoryStorage()).
-3. Authentication & rate limiting: Protect the API and upload endpoints with authentication and rate limiting.
-4. Downloadable error reports & auto-refresh: Let council publishers download the issues list as a CSV/JSON file to fix rows offline, and add automatic status polling on the pending results page.
+## Continuous integration
+
+ `.github/workflows/ci.yml` runs on every push and pull request: install with `npm ci`, type check, and test.
+
+## What I would add or change before production
+
+- **Persistent database and real queue.** Replace the in-memory `Map` and
+  `setImmediate` worker with PostgreSQL (or SQLite) and a queue such as SQS or
+  BullMQ, with retries and a dead-letter queue, so checks survive restarts and
+  scale across instances. Today a restart loses all results, and a second
+  server instance would not share them.
+- **Worker error handling.** Wrap the worker body in a `try/catch` that marks the
+  check `failed`, so an unexpected error cannot leave a check pending or crash
+  the process.
+- **Upload limits and streaming.** Add a file size limit and file type checks,
+  and stream large CSVs instead of holding them in memory (`multer.memoryStorage()`).
+- **Authentication and rate limiting** on the API and upload endpoints.
+- **Operations.** Structured logging, configuration from environment variables,
+  a health check endpoint, clean-up of old checks, and a Dockerfile.
+- **Linting in CI** (ESLint with `no-var` and `eqeqeq`).
+- **Validation code.** Split the per-row checks into one function per rule, and
+  make the duplicate-reference message say which row it first appeared on.
+- **Better geometry validation** using a proper library, as described above.
+- **Accessibility testing** with axe, plus browser tests with Playwright.
+- **Publisher features.** Downloadable error reports (CSV or JSON) and automatic
+  status polling on the pending results page.
