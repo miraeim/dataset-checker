@@ -77,4 +77,15 @@ CA01,Market Square,local-authority:DEMO`;
       })
     );
   });
+
+  it("accepts a CSV that starts with a byte order mark", () => {
+    const csv =
+  "\uFEFF" +
+  '"reference",name,organisation,geometry\n' +
+  'CA01,Market Square,local-authority:DEMO,"POLYGON((-1.10 52.60,-1.09 52.60,-1.09 52.61,-1.10 52.61,-1.10 52.60))"\n';
+
+    const result = validateConservationAreasCsv(csv);
+
+    expect(result.failed).toBe(false);
+  });
 });

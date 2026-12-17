@@ -47,6 +47,7 @@ function isValidIsoDate(value: string): boolean{
             rawMatrix = parse(csvContent,{
                 skip_empty_lines: true,
                 relax_column_count: true,
+                bom: true,
             });
         }catch(err){
             const msg = err instanceof Error? err.message : "Malformed CSV file";
@@ -184,7 +185,8 @@ function isValidIsoDate(value: string): boolean{
                     field:"organisation",
                     type:"invalid-format",
                     severity:"error",
-                    message:`organisation '${organisation}' must match local-authority:<CODE>(e.g. local-authority:DEMO)`,
+                    //message:`organisation '${organisation}' must match local-authority: <CODE> (e.g. local-authority:DEMO)`,
+                    message: `organisation '${organisation}' must be in the format local-authority:<CODE>, for example local-authority:DEMO`,
                 });
             }
 
@@ -220,7 +222,7 @@ function isValidIsoDate(value: string): boolean{
                     field: "start-date",
                     type: "invalid-date",
                     severity: "error",
-                    message: `start-date '${startDate}' must be valid calendar date in YYYY-MM-DD format`,
+                    message: `start-date '${startDate}' must be a valid calendar date in YYYY-MM-DD format`,
                 });
             }
 
@@ -253,7 +255,7 @@ function isValidIsoDate(value: string): boolean{
                     field: "documentation-url",
                     type: "invalid-url",
                     severity: "error",
-                    message: `documentation-url '${docUrl} must be a valid http or https URL`,
+                    message: `documentation-url '${docUrl}' must be a valid http or https URL`,
                 });
             }
 
